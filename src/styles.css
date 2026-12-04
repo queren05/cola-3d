@@ -1095,3 +1095,13 @@ select.v-chip { padding-right: 32px; background-image: url("data:image/svg+xml,%
 .hoja-scroll { scrollbar-width: none; }
 .hoja-scroll::-webkit-scrollbar { display: none; }
 .foto-grande { z-index: 300; background: rgba(0, 0, 0, 0.94); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+
+/* pedir por enlace o subiendo un archivo */
+.modo-pedir { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); margin-bottom: 14px; }
+.modo-pedir button { border: 0; background: none; padding: 10px 8px; border-radius: 10px; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; }
+.modo-pedir button.sel { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); }
+.archivo-elegir { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 22px 14px; border: 1.5px dashed var(--line); border-radius: 14px; text-align: center; cursor: pointer; }
+.archivo-elegir.lleno { border-style: solid; border-color: var(--ink); }
+.archivo-elegir input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.archivo-elegir b { overflow-wrap: anywhere; }
+.archivo-elegir small { color: var(--muted); }

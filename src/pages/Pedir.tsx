@@ -62,6 +62,9 @@ export function Pedir({ ir }: { ir: (r: string) => void }) {
   const [hecho, setHecho] = useState(false);
   const ultimaUrl = useRef("");
   const [perfilId, setPerfilId] = useState<string | null>(null);
+  const [modo, setModo] = useState<"enlace" | "archivo">("enlace");
+  const [fichero, setFichero] = useState<File | null>(null);
+  const [colorArch, setColorArch] = useState<string | null>(null);
   const filamentosRef = useRef(filamentos);
   filamentosRef.current = filamentos;
 
@@ -117,7 +120,10 @@ export function Pedir({ ir }: { ir: (r: string) => void }) {
   const limiteMes = !esAdmin && acceso && !acceso.taller ? acceso.limite_mes_g : 0;
   const pasaLimite = limiteMes > 0 && acceso!.usado_mes_g + det.gramos > limiteMes;
   const esPeticion = !!perfilOtra || nColores > 4 || pasaLimite;
-  const falta = !nombreFinal ? "Pon tu nombre" : !url ? "Pega el enlace" : !mw ? "Solo MakerWorld" : necesitaPerfil ? (buscando ? "Leyendo el modelo…" : "Elige un perfil") : det.gramos <= 0 ? "Pon los gramos" : sinResolver.length ? "Elige otro color" : "";
+  const conArchivo = modo === "archivo";
+  const listoArchivo = !!nombreFinal && !!fichero && (!!colorArch || !filamentos.length);
+  const faltaArchivo = !nombreFinal ? "Pon tu nombre" : !fichero ? "Elige el archivo" : !listoArchivo ? "Elige un color" : "";
+  const falta = conArchivo ? faltaArchivo : !nombreFinal ? "Pon tu nombre" : !url ? "Pega el enlace" : !mw ? "Solo MakerWorld" : necesitaPerfil ? (buscando ? "Leyendo el modelo…" : "Elige un perfil") : det.gramos <= 0 ? "Pon los gramos" : sinResolver.length ? "Elige otro color" : "";
 
 
   function aplicar(p: Perfil) {
@@ -183,11 +189,16 @@ export function Pedir({ ir }: { ir: (r: string) => void }) {
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
-    if (!listo || enviando) return;
+    if ((conArchivo ? !listoArchivo : !listo) || enviando) return;
     setEnviando(true);
     try {
       if (!sesion) setYo(nombreFinal);
-      const r = await api.crearPedido({
+      const f = filamentos.find((x) => x.id === colorArch);
+      const r = conArchivo && fichero && api.subirModelo ? await api.crearPedido({
+        nombre: nombreFinal, url: "", archivo: await api.subirModelo(fichero), titulo: titulo.trim() || fichero.name.replace(/\.(3mf|stl)$/i, ""), imagen: "",
+        lineas: [f ? { filamento_id: f.id, nombre: f.nombre, color: f.color, gramos: 0 } : { filamento_id: null, nombre: "Que lo elija el taller", color: "#9aa3ad", gramos: 0 }],
+        minutos: 0, copias, notas: notas.trim(),
+      }) : await api.crearPedido({
         nombre: nombreFinal, url: urlConPerfil(url, perfiles.find((p) => p.id === perfilId)), titulo: titulo.trim(), imagen: vista?.imagen || "",
         lineas: lineasCalc.filter((l) => l.gramos > 0).map((l) => ({ ...l, nombre: l.nombre || "Otro color" })),
         otra_impresora: !!perfilOtra || undefined,
@@ -253,6 +264,57 @@ export function Pedir({ ir }: { ir: (r: string) => void }) {
             </label>
           )}
 
+          {api.subirModelo && (
+            <div className="modo-pedir" role="radiogroup" aria-label="Cómo lo pides">
+              <button type="button" role="radio" aria-checked={!conArchivo} className={!conArchivo ? "sel" : ""} onClick={() => setModo("enlace")}>Enlace de MakerWorld</button>
+              <button type="button" role="radio" aria-checked={conArchivo} className={conArchivo ? "sel" : ""} onClick={() => setModo("archivo")}>Subir archivo</button>
+            </div>
+          )}
+
+          {conArchivo && (
+            <>
+              <label className="campo">
+                <span>Archivo</span>
+                <span className={`archivo-elegir${fichero ? " lleno" : ""}`}>
+                  <input id="p-archivo" type="file" accept=".3mf,.stl" onChange={(e) => {
+                    const f = e.target.files?.[0] || null;
+                    if (f && !/\.(3mf|stl)$/i.test(f.name)) { aviso("Solo archivos .3mf o .stl", "error"); return; }
+                    if (f && f.size > 100 * 1024 * 1024) { aviso("El archivo pasa de 100 MB", "error"); return; }
+                    setFichero(f);
+                    if (f) setTitulo((t) => t || f.name.replace(/\.(3mf|stl)$/i, "").replace(/[_-]+/g, " "));
+                  }} />
+                  <b>{fichero ? fichero.name : "Elegir .3mf o .stl"}</b>
+                  <small>{fichero ? `${n1(fichero.size / 1048576)} MB` : "Hasta 100 MB"}</small>
+                </span>
+              </label>
+              <label className="campo">
+                <span>Qué es</span>
+                <input id="p-titulo-a" value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="Dragón articulado" maxLength={120} />
+              </label>
+              {filamentos.length > 0 && (
+                <fieldset className="campo">
+                  <legend>Color</legend>
+                  <div className="colores-elegir">
+                    {filamentos.map((f) => {
+                      const sel = colorArch === f.id;
+                      const agotado = f.stock_g < POCO;
+                      return (
+                        <motion.button type="button" key={f.id} className={`color-opcion${sel ? " sel" : ""}`} disabled={agotado} onClick={() => setColorArch(f.id)} whileTap={{ scale: 0.94 }} aria-pressed={sel}>
+                          <span className="color-bola" style={{ background: f.color, color: tintaSobre(f.color) }}>
+                            <AnimatePresence>{sel && <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }}><ICheck width={14} height={14} /></motion.span>}</AnimatePresence>
+                          </span>
+                          <span className="color-nombre">{f.nombre}</span>
+                          <span className="color-sub">{agotado ? "Agotado" : f.material}</span>
+                        </motion.button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              )}
+            </>
+          )}
+
+          {!conArchivo && (<>
           <label className="campo">
             <span>Enlace de la figura</span>
             <input id="p-url" value={urlTxt} onChange={(e) => setUrlTxt(e.target.value)} placeholder="https://makerworld.com/es/models/…" inputMode="url" autoComplete="off" aria-invalid={!!url && !mw} />
@@ -455,14 +517,16 @@ export function Pedir({ ir }: { ir: (r: string) => void }) {
             </div>
           </fieldset>
 
+          </>)}
+
           <div className="campos-dos">
-            <div className="campo">
+            {!conArchivo && <div className="campo">
               <span>Tiempo de impresión</span>
               <div className="duo">
                 <span className="con-unidad"><input className="num" inputMode="numeric" aria-label="Horas" placeholder="0" value={horas} onChange={(e) => setHoras(e.target.value)} readOnly={bloqueado} /><span className="unidad">h</span></span>
                 <span className="con-unidad"><input className="num" inputMode="numeric" aria-label="Minutos" placeholder="0" value={mins} onChange={(e) => setMins(e.target.value)} readOnly={bloqueado} /><span className="unidad">min</span></span>
               </div>
-            </div>
+            </div>}
             <div className="campo">
               <span>Copias</span>
               <div className="contador">
@@ -485,11 +549,15 @@ export function Pedir({ ir }: { ir: (r: string) => void }) {
               <Bobina color={det.lineas.find((l) => l.gramos > 0)?.color || "var(--hot)"} fraccion={fraccionRollo} size={72} />
               <div>
                 <span className="etiqueta">Coste</span>
-                <div className="resumen-total"><Numero valor={det.total} /></div>
-                <span className="resumen-sub num">{gramos(det.gramos)} · {n1(fraccionRollo * 100)} % de un rollo</span>
+                {conArchivo ? (
+                  <><div className="resumen-total">—</div><span className="resumen-sub">Se calcula al recibir el archivo</span></>
+                ) : (
+                  <><div className="resumen-total"><Numero valor={det.total} /></div>
+                  <span className="resumen-sub num">{gramos(det.gramos)} · {n1(fraccionRollo * 100)} % de un rollo</span></>
+                )}
               </div>
             </div>
-            <div className="resumen-lineas">
+            <div className="resumen-lineas" hidden={conArchivo}>
               <AnimatePresence initial={false}>
                 {det.lineas.filter((l) => l.gramos > 0).map((l, i) => (
                   <motion.div key={l.nombre + i} className="r-fila" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}>
@@ -521,12 +589,12 @@ export function Pedir({ ir }: { ir: (r: string) => void }) {
                 )}
               </AnimatePresence>
             </div>
-            <motion.button type="submit" className={`boton primario ancho grande${hecho ? " exito" : ""}`} disabled={!listo || enviando} whileTap={{ scale: 0.97 }}>
+            <motion.button type="submit" className={`boton primario ancho grande${hecho ? " exito" : ""}`} disabled={(conArchivo ? !listoArchivo : !listo) || enviando} whileTap={{ scale: 0.97 }}>
               <AnimatePresence mode="wait" initial={false}>
                 {hecho ? (
                   <motion.span key="ok" initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="boton-ok"><ICheck width={20} height={20} /> En la cola</motion.span>
                 ) : (
-                  <motion.span key="txt" exit={{ opacity: 0, y: -6 }}>{enviando ? "Enviando…" : falta || (esPeticion ? "Enviar como petición" : "Añadir a la cola")}</motion.span>
+                  <motion.span key="txt" exit={{ opacity: 0, y: -6 }}>{enviando ? "Enviando…" : falta || (esPeticion && !conArchivo ? "Enviar como petición" : "Añadir a la cola")}</motion.span>
                 )}
               </AnimatePresence>
             </motion.button>

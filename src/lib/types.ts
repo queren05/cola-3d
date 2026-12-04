@@ -162,6 +162,8 @@ export interface Pedido {
   acumulado?: boolean;
   /** cuenta que hizo el pedido */
   user_id?: string | null;
+  /** archivo .3mf/.stl subido (ruta en el almacén «modelos»); si no, va por enlace */
+  archivo?: string;
 }
 
 export interface Cuenta {
@@ -204,6 +206,8 @@ export interface NuevoPedido {
   notas: string;
   /** perfil hecho para otra impresora: llega como petición */
   otra_impresora?: boolean;
+  /** ruta del archivo subido con subirModelo */
+  archivo?: string;
 }
 
 export type CambiosPedido = Partial<Pick<Pedido, "estado" | "pagado" | "lineas" | "minutos" | "copias" | "titulo" | "imagen" | "notas" | "prioridad" | "fotos" | "peticion" | "acumulado">>;
@@ -240,6 +244,10 @@ export interface Api {
   /** avisa cuando cambia algo (aquí o en otro dispositivo) */
   escuchar(cb: () => void): () => void;
   crearPedido(p: NuevoPedido): Promise<{ id: string; token: string }>;
+  /** sube un .3mf/.stl a la carpeta de la persona y devuelve la ruta */
+  subirModelo?(f: File): Promise<string>;
+  /** enlace público de un archivo subido */
+  urlModelo?(ruta: string): string;
   cancelarPedido(id: string, token: string): Promise<void>;
   comprobarClave(clave: string): Promise<boolean>;
   adminPedido(clave: string, id: string, cambios: CambiosPedido): Promise<void>;

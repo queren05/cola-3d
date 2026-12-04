@@ -81,6 +81,19 @@ export function apiSupabase(url: string, key: string, cuentas: boolean, previewF
       };
     },
     crearPedido: (p) => rpc("crear_pedido", { p }),
+    async subirModelo(f) {
+      const { data } = await sb.auth.getSession();
+      const uid = data.session?.user.id;
+      if (!uid) throw new Error("Entra con tu cuenta");
+      const ext = (f.name.match(/\.(3mf|stl)$/i)?.[1] || "").toLowerCase();
+      if (!ext) throw new Error("Solo archivos .3mf o .stl");
+      if (f.size > 100 * 1024 * 1024) throw new Error("El archivo pasa de 100 MB");
+      const ruta = `${uid}/${crypto.randomUUID()}.${ext}`;
+      const { error } = await sb.storage.from("modelos").upload(ruta, f, { contentType: "application/octet-stream", upsert: false });
+      if (error) throw new Error("No se ha podido subir el archivo");
+      return ruta;
+    },
+    urlModelo: (ruta) => sb.storage.from("modelos").getPublicUrl(ruta).data.publicUrl,
     cancelarPedido: (id, token) => rpc("cancelar_pedido", { p_id: id, p_token: token }),
     comprobarClave: (clave) => rpc<boolean>("comprobar_clave", { p_clave: clave }),
     adminPedido: (clave, id, cambios) => rpc("admin_pedido", { p_clave: clave, p_id: id, p: cambios }),

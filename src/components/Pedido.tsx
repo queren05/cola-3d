@@ -7,6 +7,7 @@ import { esMakerWorld, minutosA1mini, perfilInicial } from "../lib/perfiles";
 import { vistaPrevia } from "../lib/vista-previa";
 import { useInclinar } from "../lib/inclinar";
 import { useDatos } from "../lib/store";
+import { enlaceImpresora } from "../lib/impresora";
 import { ESTADOS, type Estado, type Linea, type Pedido } from "../lib/types";
 import { ICerrar, ICheck, IEnlace, IPapelera, IReloj } from "./Iconos";
 import { Avatar, Chip, colorEstado, Impresora, Muestra } from "./Piezas";
@@ -67,7 +68,7 @@ export function TarjetaPedido({ p, posicion, onAbrir, mio, resaltar }: { p: Pedi
       <div className="tarjeta-img">
         <Portada p={p} layoutId={`img-${p.id}`} />
         {posicion !== null && <span className="turno num">#{posicion}</span>}
-        {!esTaller(p) && <span className="precio num">{eur(p.coste)}</span>}
+        {!esTaller(p) && <span className="precio num">{calculando(p) ? "…" : eur(p.coste)}</span>}
       </div>
       <div className="tarjeta-cuerpo">
         <div className="tarjeta-titulo">{p.titulo || dominio(p.url)}</div>
@@ -164,7 +165,7 @@ export function DetallePedido({ p, onCerrar }: { p: Pedido; onCerrar: () => void
                 <div className="hoja-total"><span className="del-taller">Del taller</span></div>
               ) : (
                 <div className="hoja-total">
-                  <span className="num">{eur(p.coste)}</span>
+                  {calculando(p) ? <span className="sin-pagar">Calculando precio…</span> : <span className="num">{eur(p.coste)}</span>}
                   {p.estado !== "cancelado" && (p.pagado ? <span className="pagado"><ICheck width={14} height={14} /> Pagado</span> : <span className="sin-pagar">Sin pagar</span>)}
                 </div>
               )}
@@ -199,6 +200,16 @@ export function DetallePedido({ p, onCerrar }: { p: Pedido; onCerrar: () => void
             {!!p.url && (
               <a className="boton primario ancho" href={p.url} target="_blank" rel="noopener noreferrer">
                 <IEnlace width={18} height={18} /> Abrir en {dominio(p.url)}
+              </a>
+            )}
+            {!!p.archivo && api.urlModelo && esAdmin && (
+              <a className="boton primario ancho" href={enlaceImpresora(api.urlModelo(p.archivo), (p.titulo || "modelo") + p.archivo.slice(p.archivo.lastIndexOf(".")), p.id)} target="_blank" rel="noopener">
+                <IEnlace width={18} height={18} /> Abrir en la impresora
+              </a>
+            )}
+            {!!p.archivo && api.urlModelo && (esAdmin || esMio(p)) && (
+              <a className="boton ancho" href={api.urlModelo(p.archivo)} download>
+                Descargar el archivo
               </a>
             )}
 
@@ -785,4 +796,9 @@ function Comentarios({ p }: { p: Pedido }) {
       </div>
     </div>
   );
+}
+
+/** pedido con archivo subido al que el servidor aún no ha puesto gramos ni tiempo */
+export function calculando(p: Pedido): boolean {
+  return !!p.archivo && p.minutos === 0 && p.estado === "pendiente" && !p.notas.includes("No se ha podido calcular") && p.lineas.every((l) => !l.gramos);
 }
